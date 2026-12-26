@@ -71,3 +71,24 @@ def test_test_split_uses_training_indices(tmp_path, train_row, expected):
     loss.backward()
     assert model.classifier_list[0].weight.grad is not None
     assert list(model(batch, eval=True)['label_prob'][0]) == list(tasks)
+
+
+@pytest.mark.parametrize("header", ["text,label", " Input , TARGET ", "文字,標籤", "text,label,target"])
+def test_header_warning_keeps_valid_records(tmp_path, header):
+    path = tmp_path / "train.csv"
+    path.write_text("\n" + header + "\n", encoding="utf-8-sig")
+    with pytest.warns(UserWarning, match="header.*counted as data") as notes:
+        examples = next(get_multiclas_data_from_file(path))
+    assert len(notes) == 1
+    assert len(examples) == header.count(",")
+    assert examples[0]["input"] == header.split(",")[0]
+
+
+def test_later_label_and_unrelated_first_row_are_not_flagged(tmp_path):
+    import warnings
+
+    path = tmp_path / "train.csv"
+    path.write_text("input,negative\ntext,label\n")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert classification_schema(path) == (2, {"input_target_0": ["label", "negative"]})

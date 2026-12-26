@@ -1,18 +1,8 @@
 import csv
+import warnings
 from collections import defaultdict
 
 import nlp2
-
-
-# ignore sklearn warning
-def warn(*args, **kwargs):
-    pass
-
-
-import warnings
-
-warnings.warn = warn
-
 from tqdm.auto import tqdm
 
 from tfkit.utility import tok
@@ -49,7 +39,15 @@ def classification_schema(fpath):
     """Infer label vocabularies before yielding any training examples."""
     labels, multi = [], False
     count = 0
-    for _, targets in _classification_rows(fpath):
+    for text, targets in _classification_rows(fpath):
+        if (count == 0 and text.strip().casefold() in {"input", "text", "sentence", "文字", "文本"}
+                and all(len(column) == 1 and column[0].casefold() in
+                        {"label", "labels", "target", "標籤", "标签"} for column in targets)):
+            warnings.warn(
+                f"{fpath}: first record looks like a CSV header. It is counted as data. "
+                "Remove that record from the file if it contains column names.",
+                UserWarning, stacklevel=2,
+            )
         count += 1
         if not labels:
             labels = [set() for _ in targets]
