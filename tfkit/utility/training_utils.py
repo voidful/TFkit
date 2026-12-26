@@ -52,6 +52,8 @@ class TrainingManager:
         Returns:
             Tuple of (optimizer, scheduler)
         """
+        if total_steps <= 0:
+            raise ValueError("Training needs at least one optimizer step")
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
         scheduler = get_linear_schedule_with_warmup(
             optimizer, 
@@ -66,6 +68,10 @@ class TrainingManager:
         models = []
         data_iters = []
         
+        if len(models_list) != len(dataloaders):
+            raise ValueError("Each model needs one train loader")
+        if not models_list:
+            return models, optims_schs, data_iters, 0
         total_iter_length = len(dataloaders[0])
         
         for i, (model, dataloader) in enumerate(zip(models_list, dataloaders)):
@@ -176,26 +182,17 @@ class TrainingManager:
         for model in models:
             model.eval()
             
-        with torch.no_grad():
-            total_iter_length = len(dataloaders[0])
-            iters = [iter(self.accelerator.prepare(ds)) for ds in dataloaders]
-            end = False
-            pbar = tqdm(total=total_iter_length)
-            
-            while not end:
-                for model, batch in zip(models, iters):
-                    test_batch = next(batch, None)
-                    if test_batch is not None:
-                        loss = model(test_batch)
-                        loss = loss / input_arg.get('grad_accum')
-                        t_loss += loss.mean().detach()
-                        t_length += 1
-                        pbar.update(1)
-                    else:
-                        end = True
-                        
-            pbar.close()
-            
+        if len(models) != len(dataloaders):
+            raise ValueError("Each model needs one evaluation loader")
+        # Evaluate every batch independently of gradient accumulation and
+        # of the lengths of other tasks' validation splits.
+        with torch.no_grad(), tqdm(total=sum(map(len, dataloaders))) as pbar:
+            for model, loader in zip(models, dataloaders):
+                for test_batch in self.accelerator.prepare(loader):
+                    t_loss += model(test_batch).mean().detach()
+                    t_length += 1
+                    pbar.update(1)
+
         avg_t_loss = t_loss / t_length if t_length > 0 else 0
         self.logger.write_log(f"task: {fname}, Total Loss: {avg_t_loss}")
         self.logger.write_metric("eval_loss/step", avg_t_loss, epoch)

@@ -44,19 +44,45 @@ Learn more from the [document](https://voidful.github.io/TFkit/).
 
 ## How To Use
 
-### Step 0: Install
-Simple installation from PyPI
+### Step 0. Install this checkout
+
 ```bash
-pip install git+https://github.com/voidful/TFkit.git@refactor-dataset
+git clone https://github.com/voidful/TFkit.git
+cd TFkit
+python -m pip install .
 ```
 
-### Step 1: Prepare dataset in csv format
-[Task format](https://voidful.tech/TFkit/tasks/)
-``` 
-input, target
+### Step 1. Check a classification CSV locally
+
+Classification is a legacy task. The CSV reader and label mapping have offline tests.
+For a first check, run this from the repository root. It does not download model weights.
+
+```bash
+python -m tfkit.task.clas.check demo_data/classification.csv
 ```
 
-### Step 2: Train model
+Expect 3 rows and a multi-label target. To check your own splits, use UTF-8 CSV
+**without a header**. Keep the same number and order of target columns in each
+file. Quote text containing commas and separate multiple labels with `///`.
+
+```csv
+"Fast, accurate service",positive
+Delivery was late,negative
+```
+
+```bash
+python -m tfkit.task.clas.check training_data.csv --test testing_data.csv
+```
+
+A test split can omit labels. New labels require a matching training example.
+After editing CSVs, remove any previously generated dataset caches before reusing them.
+See [other task formats](docs/tasks.md).
+
+### Step 2. Train a legacy classifier
+
+The following example needs a compatible Transformers installation and access to
+the pretrained weights. Use your own two split files from Step 1.
+
 ```bash
 tfkit-train \
 --task clas \
@@ -72,7 +98,7 @@ tfkit-train \
 ### Step 3: Evaluate
 ```bash
 tfkit-eval \
---task roberta_sentiment_classifier/1.pt \
+--model roberta_sentiment_classifier/1.pt \
 --metric clas \
 --valid testing_data.csv
 ```
@@ -94,8 +120,9 @@ tfkit-eval \
   ```
 </details>
 
-## Not maintained task
-Due to time constraints, the following tasks are temporarily not supported
+## Legacy tasks
+The following training pipelines are outside the actively maintained generation tasks.
+
 |  |  |
 |-|-|
 | Classification  | :label: multi-class and multi-label classification |

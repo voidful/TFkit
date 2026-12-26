@@ -3,7 +3,7 @@
 import pytest
 import torch
 from torch import nn
-from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import DataLoader
 from unittest.mock import Mock, patch
 
 from tfkit.utility.training_utils import TrainingManager
@@ -35,7 +35,7 @@ def sample_dataloader():
     # Create sample data
     inputs = torch.randn(20, 10)
     targets = torch.randint(0, 2, (20,))
-    dataset = TensorDataset(inputs, targets)
+    dataset = [{'input': x, 'target': y} for x, y in zip(inputs, targets)]
     return DataLoader(dataset, batch_size=4, shuffle=True)
 
 
@@ -60,15 +60,17 @@ class TestTrainingManager:
         
         # Check optimizer
         assert isinstance(optimizer, torch.optim.AdamW)
-        assert optimizer.param_groups[0]['lr'] == lr
+        assert optimizer.param_groups[0]['initial_lr'] == lr
         
         # Check scheduler
         assert hasattr(scheduler, 'step')
         
         # Check warmup steps calculation
         expected_warmup_steps = int(total_steps * WARMUP_RATIO)
-        # This is hard to test directly, but we can verify the scheduler exists
-        assert scheduler is not None
+        for _ in range(expected_warmup_steps):
+            optimizer.step()
+            scheduler.step()
+        assert optimizer.param_groups[0]['lr'] == pytest.approx(lr)
     
     def test_prepare_models_and_optimizers(self, mock_accelerator, mock_logger, 
                                          simple_model, sample_dataloader):
@@ -185,6 +187,13 @@ class TestTrainingManager:
         # Check that model is in eval mode after evaluation
         assert not models[0].training
     
+    def test_uneven_evaluation_splits(self, mock_accelerator, mock_logger):
+        trainer = TrainingManager(mock_accelerator, mock_logger)
+        models = [nn.Identity(), nn.Identity()]
+        loaders = [[torch.tensor(2.)], [torch.tensor(x) for x in (1., 3., 6.)]]
+        loss = trainer.evaluate_models(models, loaders, "test", {"grad_accum": 4}, 1)
+        assert loss.item() == 3.
+
     def test_process_batch(self, mock_accelerator, mock_logger):
         """Test batch processing."""
         trainer = TrainingManager(mock_accelerator, mock_logger)

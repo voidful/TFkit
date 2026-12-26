@@ -18,49 +18,86 @@ from tqdm.auto import tqdm
 from tfkit.utility import tok
 
 
+def _classification_rows(fpath):
+    """One input and a fixed number of target columns, with no header."""
+    width = None
+    with open(fpath, encoding='utf-8-sig', newline='') as source:
+        reader = csv.reader(source, strict=True)
+        try:
+            for row in reader:
+                if not row:
+                    continue
+                location = f"{fpath}:{reader.line_num}"
+                if width is None:
+                    width = len(row)
+                if len(row) < 2 or len(row) != width:
+                    raise ValueError(f"{location}: expected {max(2, width)} CSV columns, got {len(row)}")
+                if not row[0].strip():
+                    raise ValueError(f"{location}: empty input")
+                targets = [[label.strip() for label in field.split(tok.UNIVERSAL_SEP)]
+                           for field in row[1:]]
+                if any(not all(labels) for labels in targets):
+                    raise ValueError(f"{location}: empty label")
+                yield row[0], targets
+        except csv.Error as exc:
+            raise ValueError(f"{fpath}:{reader.line_num}: {exc}") from exc
+    if width is None:
+        raise ValueError(f"{fpath}: empty classification CSV")
+
+
+def classification_schema(fpath):
+    """Infer label vocabularies before yielding any training examples."""
+    labels, multi = [], False
+    count = 0
+    for _, targets in _classification_rows(fpath):
+        count += 1
+        if not labels:
+            labels = [set() for _ in targets]
+        for index, values in enumerate(targets):
+            labels[index].update(values)
+            multi |= len(values) > 1
+    # Preserve the legacy shared head type across columns in a split.
+    tasks = {f"input_target_{i}" + ("_multi_label" if multi else ""): sorted(values)
+             for i, values in enumerate(labels)}
+    return count, tasks
+
+
 def get_multiclas_data_from_file(fpath):
-    task_label_dict = defaultdict(list)
-    with open(fpath, 'r') as infile:
-        reader = csv.DictReader(infile)
-        fieldnames = reader.fieldnames
-        headers = ['input'] + ['target_' + str(i) for i in range(len(fieldnames) - 1)]
-
-        is_multi_label = ""
-        for rows in nlp2.read_csv_chunk(fpath, ','):
-            for row in rows:
-                if tok.UNIVERSAL_SEP in row[1]:
-                    is_multi_label = "_multi_label"
-                    break
-
-        for rows in nlp2.read_csv_chunk(fpath, ','):
-            for row in rows:
-                start_pos = 1
-                for pos, item in enumerate(row[start_pos:]):
-                    pos += start_pos
-                    task = headers[0] + "_" + headers[pos] + is_multi_label
-                    item = item.strip()
-                    if tok.UNIVERSAL_SEP in item:
-                        for i in item.split(tok.UNIVERSAL_SEP):
-                            task_label_dict[task].append(i) if i not in task_label_dict[task] else task_label_dict[task]
-                    else:
-                        task_label_dict[task].append(item) if item not in task_label_dict[task] else task_label_dict[
-                            task]
-                    task_label_dict[task].sort()
-
-        for rows in nlp2.read_csv_chunk(fpath, ','):
-            chunk = []
-            for row in rows:
-                start_pos = 1
-                for pos, item in enumerate(row[start_pos:]):
-                    pos += start_pos
-                    task = headers[0] + "_" + headers[pos] + is_multi_label
-                    item = item.strip()
-                    targets = item.split(tok.UNIVERSAL_SEP) if tok.UNIVERSAL_SEP in item else [item]
-                    targets = [task_label_dict[task][task_label_dict[task].index(target)] for target in targets]
-                    input = row[0]
-                    chunk.append({"task": task, "input": input, "target": targets})
+    _, tasks = classification_schema(fpath)
+    chunk = []
+    for text, targets in _classification_rows(fpath):
+        for task, labels in zip(tasks, targets):
+            chunk.append({"task": task, "input": text, "target": labels})
+        if len(chunk) >= 70000:
             yield chunk
-        return task_label_dict
+            chunk = []
+    if chunk:
+        yield chunk
+    return tasks
+
+
+def classification_mapping(test_tasks, train_tasks):
+    """Map each test column to the corresponding training head, even on subsets."""
+    suffix = '_multi_label'
+    by_column = {name.split(suffix)[0]: name for name in train_tasks}
+    mapping = {}
+    for test, labels in test_tasks.items():
+        train = by_column.get(test.split(suffix)[0])
+        if train is None or (test.endswith(suffix) and not train.endswith(suffix)):
+            raise ValueError(f"Incompatible test column: {test}")
+        unknown = set(labels).difference(train_tasks[train])
+        if unknown:
+            raise ValueError(f"{test}: labels missing from training data: {sorted(unknown)}")
+        mapping[test] = train
+    if len(mapping) != len(train_tasks):
+        raise ValueError("Train and test CSVs must have the same number of target columns")
+    return mapping
+
+
+def align_classification_tasks(dataset, train_tasks):
+    mapping = classification_mapping(dataset.task, train_tasks)
+    dataset.sample['task'] = [mapping[task] for task in dataset.sample['task']]
+    dataset.task = dataset.task_dict = train_tasks
 
 
 def get_clas_data_from_file(fpath):

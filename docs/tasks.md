@@ -2,6 +2,8 @@
 
 ### Classification
 
+Use headerless UTF-8 CSV. Quote text that contains commas. The test split can contain a subset of the training labels.
+
 !!! info 
     #### multi-class classification:
     Format: 
@@ -18,7 +20,7 @@
     Format: 
     `input sentence,label1///label2`  
     
-    [Example](https://github.com/voidful/TFkit/blob/master/tfkit/demo_data/classification.csv):      
+    [Example](https://github.com/voidful/TFkit/blob/master/demo_data/classification.csv)
     ```
     We report two cases of pseudoporphyria caused by naproxen and oxaprozin.,Related///METHODS
     ``` 

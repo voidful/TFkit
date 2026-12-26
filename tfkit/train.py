@@ -20,7 +20,8 @@ from tfkit.utility.constants import (
     ENV_TOKENIZERS_PARALLELISM, ENV_OMP_NUM_THREADS
 )
 from tfkit.utility.data_loader import dataloader_collate
-from tfkit.utility.dataset import get_dataset
+from tfkit.utility.dataset import get_dataset, TFKitDataset
+from tfkit.utility.data_filereader import align_classification_tasks
 from tfkit.utility.logger import Logger
 from tfkit.utility.config import ConfigManager
 from tfkit.utility.model import (
@@ -120,6 +121,9 @@ def load_model_and_datas(tokenizer, pretrained, accelerator, model_arg, input_ar
         ds_parameter = {**model_arg, **input_arg}
         train_ds = get_dataset(train_file, model_class, tokenizer, ds_parameter)
         test_ds = get_dataset(test_file, model_class, tokenizer, ds_parameter)
+
+        if model_class_name == "clas" and isinstance(train_ds, TFKitDataset) and isinstance(test_ds, TFKitDataset):
+            align_classification_tasks(test_ds, train_ds.task)
 
         # load task
         model = model_class.Model(tokenizer=tokenizer, pretrained=pretrained, tasks_detail=train_ds.task,

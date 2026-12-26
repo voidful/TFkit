@@ -6,7 +6,8 @@ from typing import Dict, List, Any
 
 import pytest
 import torch
-from transformers import AutoTokenizer, AutoModel
+from tokenizers import Tokenizer, models
+from transformers import BertConfig, BertModel, PreTrainedTokenizerFast
 
 from tfkit.utility.constants import DEFAULT_MAXLEN, DEFAULT_BATCH_SIZE
 
@@ -14,13 +15,15 @@ from tfkit.utility.constants import DEFAULT_MAXLEN, DEFAULT_BATCH_SIZE
 @pytest.fixture
 def mock_tokenizer():
     """Create a mock tokenizer for testing."""
-    return AutoTokenizer.from_pretrained('bert-base-uncased')
+    backend = Tokenizer(models.WordLevel({"[UNK]": 0, "word": 1}, unk_token="[UNK]"))
+    return PreTrainedTokenizerFast(tokenizer_object=backend, unk_token="[UNK]")
 
 
 @pytest.fixture
 def mock_pretrained():
     """Create a mock pretrained model for testing."""
-    return AutoModel.from_pretrained('bert-base-uncased')
+    return BertModel(BertConfig(vocab_size=32, hidden_size=16, num_hidden_layers=1,
+                                num_attention_heads=2, intermediate_size=32))
 
 
 @pytest.fixture

@@ -39,7 +39,9 @@ The key to combine different task together is to make different task with same d
 * Plain text with no tokenization - there is no need to tokenize text before training, or do re-calculating for tokenization, tfkit will handle it for you.
 * No header is needed.
 
-For example, a sentiment classification dataset will be like:
+Classification is a legacy task. With the repository installed, check your headerless files before training with `python -m tfkit.task.clas.check train.csv --test test.csv`.
+
+Example classification row
 ```csv
 how dare you,negative
 ```
@@ -56,7 +58,7 @@ Using `tfkit-train` for model training, you can use
 
 Before training a model, there is something you need to clarify:
 
-- `--model` what is your model to handle this task? check [here](models/) to the detail of models.
+- `--task` which task should the model handle? check [here](models/) to the detail of models.
 - `--config` what pretrained model you want to use？ you can go [https://huggingface.co/models](https://huggingface.co/models) to search for available pretrained models.
 - `--train` and `--test` training and testing dataset path, which is in csv format.
 - `--savedir` model saving directory, default will be in '/checkpoints' folder
