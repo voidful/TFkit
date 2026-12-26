@@ -42,3 +42,11 @@ People *love* thorough bug reports. I'm not even kidding.
 ## License
 By contributing, you agree that your contributions will be licensed under its Apache 2.0 License.
 
+
+### Testing from a clean checkout
+
+Use Python 3.12 with `python -m pip install . pytest pytest-cov`. The default
+CI job runs `tests/`, the legacy package import and the offline utility tests.
+To include the older integration suite in `tfkit/test/`, use **Run workflow**
+on the Python package workflow. That suite downloads checkpoints and trains
+models, then runs evaluation and export against the saved weights.

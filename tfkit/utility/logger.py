@@ -7,6 +7,7 @@ class Logger:
 
     def __init__(self, savedir, logfilename="message.log", metricfilename="metric.log", tensorboard=False, wandb=False,
                  print_fn=print):
+        os.makedirs(savedir or ".", exist_ok=True)
         self.savedir = savedir
         self.logfilepath = os.path.join(savedir, logfilename)
         self.metricfilepath = os.path.join(savedir, metricfilename)
