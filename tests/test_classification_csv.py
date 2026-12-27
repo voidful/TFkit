@@ -92,3 +92,26 @@ def test_later_label_and_unrelated_first_row_are_not_flagged(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         assert classification_schema(path) == (2, {"input_target_0": ["label", "negative"]})
+
+
+@pytest.mark.parametrize("bad,location,label", [
+    ('secret,new,a', ':3: column 2', 'new'),
+    ('"secret\ncontinued",yes,a///bad', ':3-4: column 3', 'bad'),
+])
+def test_unknown_test_label_points_to_record_without_printing_text(tmp_path, bad, location, label):
+    path = tmp_path / "test.csv"
+    path.write_text(f"x,yes,a///b\n\n{bad}\n", encoding="utf-8-sig")
+    train = {"input_target_0_multi_label": ["yes"], "input_target_1_multi_label": ["a", "b"]}
+    test = classification_schema(path)[1]
+    with pytest.raises(ValueError) as exc:
+        classification_mapping(test, train, test_path=path)
+    msg = str(exc.value)
+    assert f"{path}{location}" in msg
+    assert label in msg and "secret" not in msg and "continued" not in msg
+
+
+def test_no_second_csv_scan_for_compatible_labels(tmp_path):
+    tasks = {"input_target_0": ["yes"]}
+    assert classification_mapping(tasks, tasks, test_path=tmp_path / 'absent.csv') == {
+        "input_target_0": "input_target_0"
+    }

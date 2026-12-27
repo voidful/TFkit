@@ -13,11 +13,14 @@ def _classification_rows(fpath):
     width = None
     with open(fpath, encoding='utf-8-sig', newline='') as source:
         reader = csv.reader(source, strict=True)
+        end = 0
         try:
             for row in reader:
+                start, end = end + 1, reader.line_num
                 if not row:
                     continue
-                location = f"{fpath}:{reader.line_num}"
+                span = str(end) if start == end else f"{start}-{end}"
+                location = f"{fpath}:{span}"
                 if width is None:
                     width = len(row)
                 if len(row) < 2 or len(row) != width:
@@ -28,7 +31,7 @@ def _classification_rows(fpath):
                            for field in row[1:]]
                 if any(not all(labels) for labels in targets):
                     raise ValueError(f"{location}: empty label")
-                yield row[0], targets
+                yield row[0], targets, location
         except csv.Error as exc:
             raise ValueError(f"{fpath}:{reader.line_num}: {exc}") from exc
     if width is None:
@@ -39,7 +42,7 @@ def classification_schema(fpath):
     """Infer label vocabularies before yielding any training examples."""
     labels, multi = [], False
     count = 0
-    for text, targets in _classification_rows(fpath):
+    for text, targets, _ in _classification_rows(fpath):
         if (count == 0 and text.strip().casefold() in {"input", "text", "sentence", "文字", "文本"}
                 and all(len(column) == 1 and column[0].casefold() in
                         {"label", "labels", "target", "標籤", "标签"} for column in targets)):
@@ -63,7 +66,7 @@ def classification_schema(fpath):
 def get_multiclas_data_from_file(fpath):
     _, tasks = classification_schema(fpath)
     chunk = []
-    for text, targets in _classification_rows(fpath):
+    for text, targets, _ in _classification_rows(fpath):
         for task, labels in zip(tasks, targets):
             chunk.append({"task": task, "input": text, "target": labels})
         if len(chunk) >= 70000:
@@ -74,7 +77,22 @@ def get_multiclas_data_from_file(fpath):
     return tasks
 
 
-def classification_mapping(test_tasks, train_tasks):
+def _unknown_label_error(task, unknown, test_path):
+    # Only rescan on error. No per-row index or input text is needed.
+    column = task.split('_multi_label')[0].partition('input_target_')[2]
+    if test_path is not None and column.isdecimal():
+        index = int(column)
+        for _, targets, location in _classification_rows(test_path):
+            if index >= len(targets):
+                continue
+            missing = unknown.intersection(targets[index])
+            if missing:
+                return (f"{location}: column {index + 2} ({task}): "
+                        f"labels missing from training data: {sorted(missing)}")
+    return f"{task}: labels missing from training data: {sorted(unknown)}"
+
+
+def classification_mapping(test_tasks, train_tasks, *, test_path=None):
     """Map each test column to the corresponding training head, even on subsets."""
     suffix = '_multi_label'
     by_column = {name.split(suffix)[0]: name for name in train_tasks}
@@ -85,15 +103,15 @@ def classification_mapping(test_tasks, train_tasks):
             raise ValueError(f"Incompatible test column: {test}")
         unknown = set(labels).difference(train_tasks[train])
         if unknown:
-            raise ValueError(f"{test}: labels missing from training data: {sorted(unknown)}")
+            raise ValueError(_unknown_label_error(test, unknown, test_path))
         mapping[test] = train
     if len(mapping) != len(train_tasks):
         raise ValueError("Train and test CSVs must have the same number of target columns")
     return mapping
 
 
-def align_classification_tasks(dataset, train_tasks):
-    mapping = classification_mapping(dataset.task, train_tasks)
+def align_classification_tasks(dataset, train_tasks, *, test_path=None):
+    mapping = classification_mapping(dataset.task, train_tasks, test_path=test_path)
     dataset.sample['task'] = [mapping[task] for task in dataset.sample['task']]
     dataset.task = dataset.task_dict = train_tasks
 

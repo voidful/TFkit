@@ -123,7 +123,7 @@ def load_model_and_datas(tokenizer, pretrained, accelerator, model_arg, input_ar
         test_ds = get_dataset(test_file, model_class, tokenizer, ds_parameter)
 
         if model_class_name == "clas" and isinstance(train_ds, TFKitDataset) and isinstance(test_ds, TFKitDataset):
-            align_classification_tasks(test_ds, train_ds.task)
+            align_classification_tasks(test_ds, train_ds.task, test_path=test_file)
 
         # load task
         model = model_class.Model(tokenizer=tokenizer, pretrained=pretrained, tasks_detail=train_ds.task,

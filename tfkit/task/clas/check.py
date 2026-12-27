@@ -16,7 +16,7 @@ def main():
             print(f"{task}: {len(labels)} labels")
         if args.test:
             count, held_out = classification_schema(args.test)
-            classification_mapping(held_out, tasks)
+            classification_mapping(held_out, tasks, test_path=args.test)
             print(f"Test: {count} compatible rows")
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
