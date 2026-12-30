@@ -25,6 +25,8 @@
     </a>
 </p>
 
+[Sample data](demo_data) · [Documentation](docs) · [Dependencies](requirements.txt) · [Test runner](run_tests.py)
+
 ## What is it
 TFKit is a tool kit mainly for language generation.  
 It leverages the use of transformers on many tasks with different models in this all-in-one framework.   
